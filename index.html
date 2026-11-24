@@ -1747,7 +1747,7 @@ function rhRelat(){
   const tot=rows.reduce((a,r)=>({w:a.w+r.ms.worked,x:a.x+r.ms.extra,s:a.s+r.ms.saldo,at:a.at+r.ms.atrasos,f:a.f+r.ms.faltas}),{w:0,x:0,s:0,at:0,f:0});
   const deps={};rows.forEach(r=>{const k=r.e.depto||r.e.vinculo||'Sem setor';deps[k]=(deps[k]||0)+r.ms.extra});
   const mx=Math.max(...Object.values(deps),1);
-  return `<div class="page-h"><div><div class="eyebrow">Fechamento</div><h1>Relatórios</h1></div><div class="spacer"></div><select class="input" style="width:auto" id="mm3" data-change="month">${monthOpts(ym)}</select><button class="btn" data-act="csv-report" data-ym="${ym}">Baixar CSV para folha</button></div>
+  return `<div class="page-h"><div><div class="eyebrow">Fechamento</div><h1>Relatórios</h1></div><div class="spacer"></div><select class="input" style="width:auto" id="mm3" data-change="month">${monthOpts(ym)}</select><button class="btn" data-act="csv-report" data-ym="${ym}">Baixar fechamento para a folha (CSV)</button></div>
   <section class="kpis">
     <div class="card kpi"><span class="l">Horas trabalhadas</span><span class="v">${dur(tot.w)}</span></div>
     <div class="card kpi"><span class="l">Horas extras</span><span class="v">${dur(tot.x)}</span></div>
@@ -2126,7 +2126,19 @@ function saveFile(name,text){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Arquivo gerado: '+name);
 }
 function csvMirror(eid,ym){const e=emp(eid),ms=monthSummary(e,ym),td=today();const L=[['Data','Dia','Entrada','Saída intervalo','Retorno','Saída','Trabalhado','Saldo','Situação'].join(';')];ms.days.filter(d=>d.ds<=td&&d.status!=='futuro'&&d.status!=='pre').forEach(di=>{const m=di.marks.map(x=>x.ts.slice(11,16));L.push([fmtDate(di.ds),DOW[di.dow],m[0]||'',m[1]||'',m[2]||'',m[3]||'',dur(di.credit),saldoTxt(di.saldo),ST[di.status][0]].join(';'))});L.push(['Total','','','','','',dur(ms.worked),saldoTxt(ms.saldo),''].join(';'));saveFile(`espelho_${e.login.split('@')[0]}_${ym}.csv`,L.join('\n'))}
-function csvReport(ym){const L=[['Login','Nome','Vínculo','Trabalhado','Previsto','Horas extras','Saldo','Atrasos','Faltas'].join(';')];S.emps.filter(e=>e.ativo).forEach(e=>{const m=monthSummary(e,ym);L.push([e.login,e.nome,e.vinculo||e.depto,dur(m.worked),dur(m.exp),dur(m.extra),saldoTxt(m.saldo),m.atrasos,m.faltas].join(';'))});saveFile(`fechamento_ponto_${ym}.csv`,L.join('\n'))}
+function csvReport(ym){
+  const td=today(),hm=m=>{const n=Math.round(Math.abs(m||0));return (m<0?'-':'')+Math.floor(n/60)+':'+pad(n%60)},dc=m=>((m||0)/60).toFixed(2).replace('.',',');
+  const H=['Competência','Matrícula','Nome','CPF','Setor','Vínculo','Admissão','Dias previstos','Dias trabalhados','Horas previstas (hh:mm)','Horas trabalhadas (hh:mm)','Horas trabalhadas (decimal)','Horas extras dia útil (hh:mm)','Horas extras domingo, folga e feriado (hh:mm)','Horas extras total (decimal)','Atrasos (ocorrências)','Atrasos (minutos)','Faltas sem abono (dias)','Faltas abonadas (dias, descontar vale transporte)','Dias de férias','Dias justificados ou abonados','Saldo do mês (hh:mm)','Saldo do mês (decimal)','Marcações incompletas','Mês fechado'];
+  const L=[H.join(';')];let tot=0;
+  S.emps.filter(e=>e.ativo).sort((x,y)=>x.nome.localeCompare(y.nome,'pt-BR')).forEach(e=>{
+    const ms=monthSummary(e,ym),st=setorDe(e);let prev=0,trab=0,exU=0,exF=0,atrM=0,abn=0,fer=0,jus=0,inc=0,faltas=0,abonadas=0;
+    ms.days.forEach(di=>{if(di.pre||di.ds>td||di.status==='futuro')return;if(di.sched)prev++;if(di.marks.length&&di.status!=='incompleto')trab++;
+      if(di.status==='extra'||di.saldo>0){if(di.sched)exU+=Math.max(0,di.saldo||0);else exF+=di.credit}
+      if(di.atraso&&!['abonado','abonada','ferias'].includes(di.status))atrM+=di.atraso;
+      if(di.status==='falta')faltas++;if(di.status==='abonada')abonadas++;if(di.status==='ferias')fer++;if(di.status==='abonado')jus++;if(di.status==='incompleto')inc++});
+    L.push([ym.slice(5,7)+'/'+ym.slice(0,4),e.matricula||'',e.nome,e.cpf||'',st?st.nome:(e.depto||''),e.vinculo||'',e.admissao?fmtDate(e.admissao):'',prev,trab,hm(ms.exp),hm(ms.worked),dc(ms.worked),hm(exU),hm(exF),dc(exU+exF),ms.atrasos,atrM,faltas,abonadas,fer,jus,hm(ms.saldo),dc(ms.saldo),inc,mesFechado(e,ym)?'Sim':'Não'].map(x=>String(x).replace(/;/g,',')).join(';'));tot++});
+  saveFile(`fechamento_folha_${ym}.csv`,L.join('\n'));
+}
 function afd(ym){const cn=S.company.cnpj.replace(/\D/g,'');const L=[`000000000|1|1|${cn}|${S.company.razao}|${ym}|layout simplificado`];S.punches.filter(p=>p.ts.startsWith(ym)).sort((a,b)=>a.nsr-b.nsr).forEach(p=>{const e=emp(p.empId)||{};L.push([String(p.nsr).padStart(9,'0'),'7',p.ts,e.cpf||'',e.matricula||'',p.metodo,(p.hash||'').slice(0,16)].join('|'))});L.push(`999999999|${L.length-1} registros`);saveFile(`AFD_${cn}_${ym}.txt`,L.join('\n'))}
 
 /* ================= SESSÃO ================= */
