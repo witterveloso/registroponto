@@ -560,6 +560,7 @@ button.anx:hover{border-color:var(--accent);color:var(--accent)}
 .just-dia .jd-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.just-dia b{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.just-dia .jd-t{color:var(--ink)}.just-dia .jd-h{color:var(--muted);font-size:.74rem}
 .mlist .dia-h{flex-wrap:wrap;gap:6px}.mlist .dia-h>span:last-child{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
 .mirror-t{font-size:.84rem}.mirror-t th,.mirror-t td{padding:9px 6px}.mirror-t th:first-child,.mirror-t td:first-child{padding-left:12px}.mirror-t th:last-child,.mirror-t td:last-child{padding-right:12px;width:100%}.mirror-t td .ext-pin{margin-left:2px}.mirror-t th{letter-spacing:.04em}
+.ab-alerta{display:flex;flex-direction:column;gap:2px;margin:8px 0;padding:8px 10px;border-left:3px solid var(--warn);background:var(--warn-bg);color:var(--warn);border-radius:6px;font-size:.82rem;line-height:1.4}.ab-alerta span{color:var(--ink)}
 </style>
 </head><body>
 <div id="app"></div>
@@ -1696,11 +1697,14 @@ const analistasAb=empId=>(S.config.abAnalistas||[]).map(emp).filter(a=>a&&a.ativ
 const nomesAb=l=>l.map(a=>a.nome.split(' ').slice(0,2).join(' ')).join(' ou ');
 const abFl=r=>(S.abFluxo||{})[r.id]||null;
 const abPode=r=>{const f=abFl(r);return f?!!(ME&&f.aprovadores.includes(ME.id)):!!(ME&&ME.papel==='rh')};
+const abConf=(r,e)=>{if(!e||!e.setorId)return[];return S.requests.filter(x=>x.tipo==='abonada'&&x.id!==r.id&&x.empId!==e.id&&x.data===r.data&&['pendente','aprovado'].includes(x.status)&&(emp(x.empId)||{}).setorId===e.setorId)};
+const abConfHTML=(r,e)=>{const l=abConf(r,e);if(!l.length)return '';const st=setorDe(e);return `<div class="ab-alerta" role="alert"><b>Atenção: mais de uma abonada no mesmo dia</b><span>${l.length} ${l.length>1?'pessoas':'pessoa'} do setor${st?' '+esc(st.nome):''} também ${l.length>1?'pediram':'pediu'} abonada em ${fmtDate(r.data)}: ${l.map(x=>esc((emp(x.empId)||{nome:'?'}).nome.split(' ').slice(0,2).join(' '))+' ('+(x.status==='aprovado'?'autorizada':'em análise')+')').join(', ')}. Com este pedido, o setor pode ficar desfalcado.</span></div>`};
 function abRHacts(r,e){
   const s=saldoAbonadas(e,+r.data.slice(0,4)),f=abFl(r),g=f&&f.gestor?emp(f.gestor):null;
   const info=`<div class="muted ab-rh-info">${DOW[parseD(r.data).getDay()]} · ${s.ab.length} de ${s.c.ano} pedidas em ${s.ano} · ${+r.data.slice(5,7)<=6?s.s1:s.s2} de ${s.c.sem} no semestre${s.at?` · ${s.at} atestado(s) no ano`:''} · vínculo: ${esc(e.vinculo||'não informado')} · admissão ${e.admissao?fmtDate(e.admissao):'não informada'}</div>`;
-  if(abPode(r))return `${info}<div class="row" style="justify-content:flex-end">${f&&!f.usa_gestor?`<span class="muted" style="font-size:.8rem">${g?esc(g.nome.split(' ')[0])+' (diretor) está ausente':'Setor sem diretor'}: aprovação pelo RH e superintendência</span>`:''}<button class="btn sm danger" data-act="req-dec" data-id="${r.id}" data-v="recusado">Recusar</button><button class="btn sm primary" data-act="req-dec" data-id="${r.id}" data-v="aprovado">Aprovar</button></div>`;
-  return `${info}<div class="row" style="justify-content:flex-end"><span class="chip warn">Aguardando ${g?esc(g.nome.split(' ')[0])+' (diretor da área)':'o diretor da área'}</span><span class="muted" style="font-size:.8rem">O RH é avisado quando for autorizada</span></div>`;
+  const alerta=abConfHTML(r,e);
+  if(abPode(r))return `${info}${alerta}<div class="row" style="justify-content:flex-end">${f&&!f.usa_gestor?`<span class="muted" style="font-size:.8rem">${g?esc(g.nome.split(' ')[0])+' (diretor) está ausente':'Setor sem diretor'}: aprovação pelo RH e superintendência</span>`:''}<button class="btn sm danger" data-act="req-dec" data-id="${r.id}" data-v="recusado">Recusar</button><button class="btn sm primary" data-act="req-dec" data-id="${r.id}" data-v="aprovado">Aprovar</button></div>`;
+  return `${info}${alerta}<div class="row" style="justify-content:flex-end"><span class="chip warn">Aguardando ${g?esc(g.nome.split(' ')[0])+' (diretor da área)':'o diretor da área'}</span><span class="muted" style="font-size:.8rem">O RH é avisado quando for autorizada</span></div>`;
 }
 function libForm(id,v){
   const r=S.requests.find(x=>x.id===id);if(!r)return;const e=emp(r.empId)||{nome:'Colaborador'},g=gestorDe(e);
