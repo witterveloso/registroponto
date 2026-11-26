@@ -1385,7 +1385,7 @@ async function publicarHolerites(){
   for(let i=0;i<rows.length;i+=50){const r=await sb.from('holerites_folha').upsert(rows.slice(i,i+50),{onConflict:'colaborador_id,competencia,titulo'});if(r.error)throw r.error}
   UI.holRev=null;UI.holFalhas=null;await loadHol();render();toast(`${rows.length} holerite${rows.length>1?'s publicados':' publicado'}. Cada colaborador foi avisado.`);
 }
-async function loadHol(){const r=await sb.from('holerites_folha').select('*').order('competencia',{ascending:false}).order('enviado_em',{ascending:false});S.hol=r.error?[]:r.data}
+async function loadHol(){const r=await sb.from('holerites_folha').select('*').order('competencia',{ascending:false}).order('enviado_em',{ascending:false});S.holer=r.error?[]:r.data}
 const holNome=h=>`Holerite-${h.competencia}-${normNome(h.titulo).toLowerCase().replace(/ /g,'-')}.pdf`;
 function holVisto(h){if(h.visto_em||!ME||h.colaborador_id!==ME.id)return;h.visto_em=new Date().toISOString();sb.rpc('holerite_visto',{p_id:h.id})}
 function baixarBlob(blob,nome){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
@@ -1452,18 +1452,18 @@ async function holPDF(h){
   return doc.output('blob');
 }
 async function holVer(id){
-  const h=(S.hol||[]).find(x=>x.id===id);if(!h)return;
+  const h=(S.holer||[]).find(x=>x.id===id);if(!h)return;
   openModal(`<div class="modal-h"><div><div class="eyebrow">Holerite · ${esc(h.titulo)}</div><h3>${esc(mesNome(h.competencia))}</h3></div><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></div><div class="modal-b">${holHTML(h)}</div><div class="modal-f"><button type="button" class="btn ghost" data-act="close">Fechar</button><button type="button" class="btn" data-act="hol-share" data-id="${h.id}">Compartilhar</button><button type="button" class="btn primary" data-act="hol-dl" data-id="${h.id}">Baixar PDF</button></div>`,true);
   holVisto(h);
 }
-async function holDownload(id){const h=(S.hol||[]).find(x=>x.id===id);if(!h)return;toast('Gerando PDF…');baixarBlob(await holPDF(h),holNome(h));holVisto(h)}
+async function holDownload(id){const h=(S.holer||[]).find(x=>x.id===id);if(!h)return;toast('Gerando PDF…');baixarBlob(await holPDF(h),holNome(h));holVisto(h)}
 async function holShare(id){
-  const h=(S.hol||[]).find(x=>x.id===id);if(!h)return;const blob=await holPDF(h);const file=new File([blob],holNome(h),{type:'application/pdf'});holVisto(h);
+  const h=(S.holer||[]).find(x=>x.id===id);if(!h)return;const blob=await holPDF(h);const file=new File([blob],holNome(h),{type:'application/pdf'});holVisto(h);
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:`Holerite ${mesNome(h.competencia)}`});return}catch(e){if(e&&e.name==='AbortError')return}}
   baixarBlob(blob,file.name);toast('Seu navegador não compartilha arquivos direto. O PDF foi baixado, e você pode enviá-lo por onde quiser.');
 }
 function empHolerite(e){
-  const L=(S.hol||[]).filter(h=>h.colaborador_id===e.id);
+  const L=(S.holer||[]).filter(h=>h.colaborador_id===e.id);
   const novos=L.filter(h=>!h.visto_em).length;
   return `<section class="page-h"><div><div class="eyebrow">Só você vê esta página</div><h1>Meus holerites</h1></div></section>
   <div class="notice">Seus holerites ficam guardados aqui, com acesso apenas para você e para o RH. Você pode visualizar, baixar em PDF ou compartilhar${novos?`. <b>${novos} ainda não ${novos>1?'foram vistos':'foi visto'}.</b>`:'.'}</div>
@@ -1471,7 +1471,7 @@ function empHolerite(e){
     <div class="row hol-acts"><button class="btn sm" data-act="hol-view" data-id="${h.id}">Ver</button><button class="btn sm" data-act="hol-dl" data-id="${h.id}">Baixar</button><button class="btn sm" data-act="hol-share" data-id="${h.id}">Compartilhar</button></div></div>`).join('')}</div>`:'<div class="empty">Seu primeiro holerite aparece aqui assim que o RH publicar. Você recebe um aviso.</div>'}</section>`;
 }
 function rhHolerites(){
-  const rev=UI.holRev,L=S.hol||[];
+  const rev=UI.holRev,L=S.holer||[];
   const meses=[...new Set(L.map(h=>h.competencia))];const f=UI.holMes||'';
   const vis=L.filter(h=>!f||h.competencia===f);
   const opts=g=>`<option value="">Escolher colaborador…</option>${S.emps.filter(x=>x.ativo!==false).map(x=>`<option value="${x.id}" ${g.empId===x.id?'selected':''}>${esc(x.nome)}</option>`).join('')}`;
@@ -2341,7 +2341,7 @@ document.addEventListener('click',async ev=>{
     case 'hol-share':await holShare(t.dataset.id);break;
     case 'hol-clear':UI.holRev=null;render();break;
     case 'hol-pub':t.disabled=true;try{await publicarHolerites()}finally{t.disabled=false}break;
-    case 'hol-del':{const h=(S.hol||[]).find(x=>x.id===t.dataset.id);if(!h)break;if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='Confirmar exclusão';setTimeout(()=>{if(t.isConnected){t.dataset.ok='';t.textContent='Excluir'}},4000);break}
+    case 'hol-del':{const h=(S.holer||[]).find(x=>x.id===t.dataset.id);if(!h)break;if(t.dataset.ok!=='1'){t.dataset.ok='1';t.textContent='Confirmar exclusão';setTimeout(()=>{if(t.isConnected){t.dataset.ok='';t.textContent='Excluir'}},4000);break}
       const {error}=await sb.from('holerites_folha').delete().eq('id',h.id);if(error)throw error;await loadHol();render();toast('Holerite excluído');break}
     case 'anexo':{const {data,error}=await sb.storage.from('anexos').createSignedUrl(t.dataset.path,300);if(error)throw error;window.open(data.signedUrl,'_blank','noopener');break}
     case 'pun-obs':{const ta=$('#go-'+t.dataset.id);const v=ta?ta.value.trim():'';if(v.length<3){toast('Escreva o comentário antes de enviar');if(ta)ta.focus();break}t.disabled=true;const {error}=await sb.rpc('comentar_marcacao',{p_id:t.dataset.id,p_obs:v});if(error){t.disabled=false;throw error}await loadAll({punches:true});if($('#modal-root').innerHTML)closeModal();else render();toast('Comentário enviado ao colaborador');break}
